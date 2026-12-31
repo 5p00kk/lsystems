@@ -23,23 +23,25 @@ class Generator():
             retval = retval.translate(translatior)
         return retval
 
-def render(d, alpha, lsystem):
-    image = np.zeros((1000, 1200, 3))
+def render(d, alpha, lsystem, padding = 0.05):
+    image = np.zeros((800, 800, 3))
     stack = []
+    segments = []
     alpha = np.deg2rad(alpha)
 
-    # pose
+    # Initial conditions
     x = image.shape[1]/2
     y = 0
     angle = np.pi/2
 
+    # Parse
     for c in lsystem:
         if c == 'F':
-            start = (int(x),int(y))
+            start = (x,y)
             x += d * np.cos(angle)
-            y += d * np.sin(angle)
-            end = (int(x),int(y))
-            cv2.line(image, start, end, (255, 0, 0), 1)
+            y -= d * np.sin(angle)
+            end = (x,y)
+            segments.append((start, end))
         if c == '[':
             stack.append((x,y,angle))
         if c == ']':
@@ -48,17 +50,33 @@ def render(d, alpha, lsystem):
             angle += alpha
         if c == '-':
             angle -= alpha
-    cv2.imshow("output", cv2.flip(image,0))
+
+    # Normalize to fit the image
+    xs = [pt[0] for s in segments for pt in s]
+    ys = [pt[1] for s in segments for pt in s]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    range_x = max_x - min_x        
+    range_y = max_y - min_y
+    scale = (1-2*padding)*min(image.shape[1]/range_x, image.shape[0]/range_y)
+    offset_x = (min_x + range_x/2) - image.shape[1]/2/scale
+    offset_y = (min_y + range_y/2) - image.shape[0]/2/scale
+
+    # Render
+    for s in segments:
+        start = (round((s[0][0]-offset_x)*scale), round((s[0][1]-offset_y)*scale))
+        end = (round((s[1][0]-offset_x)*scale), round((s[1][1]-offset_y)*scale))
+        cv2.line(image, start, end, (255, 0, 0), 1)
+
+    # show
+    cv2.imshow("output", image)
     cv2.waitKey(-1)
 
 g = Generator()
 g.set_axiom("X")
-g.add_rule("X", "F[+X][-X]FX")
+g.add_rule("X", "F-[[X]+X]+F[+FX]-X")
 g.add_rule("F", "FF")
-ls = g.run(3)
 
+ls = g.run(6)
 
-print(ls)
-
-
-#render(7, 28.7, ls)
+render(15, 8, ls)
